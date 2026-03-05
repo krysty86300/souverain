@@ -1,0 +1,192 @@
+// Souverain - LegalTech Platform Schema
+// Privacy-by-Design Architecture
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// PROFIL UTILISATEUR
+// ============================================
+model User {
+  id                  String   @id @default(cuid())
+  email               String   @unique
+  emailEncrypted      String?  @map("email_encrypted")
+  firstName           String   @map("first_name")
+  lastName            String   @map("last_name")
+  phone               String?
+  phoneEncrypted      String?  @map("phone_encrypted")
+  address             String?
+  addressEncrypted    String?  @map("address_encrypted")
+
+  // Score de Souverainete (0-100)
+  sovereigntyScore    Int      @default(0) @map("sovereignty_score")
+
+  // Note de Confort C5 (5 dimensions)
+  comfortClarity      Int      @default(0) @map("comfort_clarity")
+  comfortControl      Int      @default(0) @map("comfort_control")
+  comfortCoverage     Int      @default(0) @map("comfort_coverage")
+  comfortCompliance   Int      @default(0) @map("comfort_compliance")
+  comfortConfidence   Int      @default(0) @map("comfort_confidence")
+
+  // Gain potentiel estime en euros
+  potentialGain       Float    @default(0) @map("potential_gain")
+
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  documents           Document[]
+  timelineEvents      TimelineEvent[]
+  letters             Letter[]
+  audits              Audit[]
+
+  @@map("users")
+}
+
+// ============================================
+// LE COFFRE-FORT (VAULT)
+// ============================================
+model DocumentType {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  category    String   // SANTE, TRAVAIL, ASSURANCE, JURIDIQUE, FISCAL
+  description String?
+
+  // Mentions obligatoires attendues pour ce type
+  requiredMentions String? @map("required_mentions") // JSON array stored as string
+
+  documents   Document[]
+
+  @@map("document_types")
+}
+
+model Document {
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  documentTypeId  String   @map("document_type_id")
+
+  title           String
+  fileName        String   @map("file_name")
+  fileSize        Int      @map("file_size")
+  mimeType        String   @map("mime_type")
+
+  // Chiffrement AES-256
+  contentHash     String?  @map("content_hash")
+  encryptedPath   String?  @map("encrypted_path")
+
+  // Metadata extraites
+  extractedData   String?  @map("extracted_data") // JSON encrypted
+
+  // Statut
+  status          String   @default("uploaded") // uploaded, analyzed, verified, flagged
+
+  documentDate    DateTime? @map("document_date")
+  uploadedAt      DateTime  @default(now()) @map("uploaded_at")
+  analyzedAt      DateTime? @map("analyzed_at")
+
+  // Relations
+  user            User         @relation(fields: [userId], references: [id])
+  documentType    DocumentType @relation(fields: [documentTypeId], references: [id])
+  audits          Audit[]
+
+  @@map("documents")
+}
+
+// ============================================
+// LA TIMELINE
+// ============================================
+model TimelineEvent {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+
+  title       String
+  description String?
+
+  // Categorisation
+  domain      String   // MEDICAL, JURIDIQUE, FINANCIER, ADMINISTRATIF
+  severity    String   @default("info") // info, warning, critical, success
+
+  // Correlation
+  correlationKey String? @map("correlation_key")
+
+  eventDate   DateTime @map("event_date")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@map("timeline_events")
+}
+
+// ============================================
+// AUDIT (Module de verification)
+// ============================================
+model Audit {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  documentId  String?  @map("document_id")
+
+  auditType   String   @map("audit_type")
+  status      String   @default("pending")
+
+  // Resultats
+  findings    String?  // JSON
+  score       Int?
+
+  startedAt   DateTime @default(now()) @map("started_at")
+  completedAt DateTime? @map("completed_at")
+
+  // Relations
+  user        User     @relation(fields: [userId], references: [id])
+  document    Document? @relation(fields: [documentId], references: [id])
+
+  @@map("audits")
+}
+
+// ============================================
+// GENERATEUR DE MISSILES (Courriers)
+// ============================================
+model LetterTemplate {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  category    String   // MISE_EN_DEMEURE, RECLAMATION, RECOURS, SIGNALEMENT
+
+  // Template avec placeholders {{variable}}
+  bodyTemplate String  @map("body_template")
+
+  // Variables requises (JSON array)
+  requiredVars String  @map("required_vars")
+
+  letters     Letter[]
+
+  @@map("letter_templates")
+}
+
+model Letter {
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  templateId      String   @map("template_id")
+
+  recipient       String
+  subject         String
+  body            String
+
+  status          String   @default("draft")
+
+  generatedAt     DateTime @default(now()) @map("generated_at")
+  sentAt          DateTime? @map("sent_at")
+
+  // Relations
+  user            User           @relation(fields: [userId], references: [id])
+  template        LetterTemplate @relation(fields: [templateId], references: [id])
+
+  @@map("letters")
+}
